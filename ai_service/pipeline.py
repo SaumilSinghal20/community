@@ -66,10 +66,12 @@ def generate(task, source, validate, *, grounded=True):
     if groq_selected:
         if not os.getenv('GROQ_API_KEY'):
             raise Unavailable('Groq is selected but its server API key is missing.')
+        model = os.getenv('GROQ_MODEL', 'llama-3.3-70b-versatile')
+        if model in ('openai/gpt-oss-20b', ''):
+            model = 'llama-3.3-70b-versatile'
         providers.append(('groq', 'https://api.groq.com/openai/v1/chat/completions',
-                          {'model': os.getenv('GROQ_MODEL', 'openai/gpt-oss-20b'), 'messages': messages,
-                           'response_format': {'type': 'json_object'}, 'max_completion_tokens': 3000,
-                           'reasoning_effort': 'low'}, os.environ['GROQ_API_KEY']))
+                          {'model': model, 'messages': messages,
+                           'response_format': {'type': 'json_object'}, 'max_completion_tokens': 3000}, os.environ['GROQ_API_KEY']))
     if os.getenv('OLLAMA_MODEL') and (not groq_selected or os.getenv('GROQ_LOCAL_FALLBACK', 'true') == 'true'):
 
         providers.append(('ollama', os.getenv('OLLAMA_URL', 'http://127.0.0.1:11434').rstrip('/')+'/api/chat',
