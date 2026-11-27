@@ -4,7 +4,7 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "/api/index.py"
+      "destination": "https://community-node-backend-81t5.onrender.com/api/$1"
     },
     {
       "source": "/(.*)",
