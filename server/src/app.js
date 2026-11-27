@@ -15,8 +15,8 @@ import {storeFile,sendAsset,cleanupUploads} from './files.js'
 
 export function createApp({db,bucket},options={}){
  const app=express();app.disable('x-powered-by')
- const origins=(process.env.CLIENT_ORIGINS||'http://127.0.0.1:5173,http://localhost:5173').split(',')
- app.use(helmet({crossOriginResourcePolicy:{policy:'same-site'}}));app.use((req,res,next)=>{if(req.get('Origin')&&!origins.includes(req.get('Origin')))return res.status(403).json({error:'Origin not allowed.'});res.set('Cache-Control','no-store');next()});app.use(cors({origin:origins,credentials:true}));app.use(cookieParser());app.use(express.json({limit:'1mb'}));
+ const origins=(process.env.CLIENT_ORIGINS||'http://127.0.0.1:5173,http://localhost:5173').split(',').map(o=>o.trim().replace(/\/+$/,'')).filter(Boolean)
+ app.use(helmet({crossOriginResourcePolicy:{policy:'same-site'}}));app.use((req,res,next)=>{const o=req.get('Origin')?.replace(/\/+$/,'');if(o&&!origins.includes('*')&&!origins.includes(o))return res.status(403).json({error:'Origin not allowed.'});res.set('Cache-Control','no-store');next()});app.use(cors({origin:(origin,cb)=>{if(!origin||origins.includes('*')||origins.includes(origin?.replace(/\/+$/,'')))cb(null,true);else cb(new Error('Origin not allowed.'))},credentials:true}));app.use(cookieParser());app.use(express.json({limit:'1mb'}));
  const temp=resolve(options.uploadDir||fileURLToPath(new URL('../.uploads',import.meta.url)));mkdirSync(temp,{recursive:true});const upload=multer({dest:temp,limits:{fileSize:100*1024*1024,files:2,fields:10,fieldSize:1024*1024}})
  const auth=authentication(db),users=db.collection('users'),lectures=db.collection('lectures'),courses=db.collection('courses'),applications=db.collection('applications'),enrollments=db.collection('enrollments')
  app.get('/api/health',async(req,res)=>{await db.command({ping:1});res.json({status:'ok',service:'Community Learn Node API',database:'MongoDB',files:'GridFS',ai:'Flask gateway configured'})})
