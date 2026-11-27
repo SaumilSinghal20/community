@@ -15,12 +15,14 @@ import {storeFile,sendAsset,cleanupUploads} from './files.js'
 
 export function createApp({db,bucket},options={}){
  const app=express();app.disable('x-powered-by')
+ // Trust Render/Vercel reverse proxy so rate-limiting and cookies work correctly
+ app.set('trust proxy', 1)
  const origins=(process.env.CLIENT_ORIGINS||'http://127.0.0.1:5173,http://localhost:5173').split(',').map(o=>o.trim().replace(/\/+$/,'')).filter(Boolean)
  app.use(helmet({crossOriginResourcePolicy:{policy:'same-site'}}));app.use((req,res,next)=>{const o=req.get('Origin')?.replace(/\/+$/,'');if(o&&!origins.includes('*')&&!origins.includes(o))return res.status(403).json({error:'Origin not allowed.'});res.set('Cache-Control','no-store');next()});app.use(cors({origin:(origin,cb)=>{if(!origin||origins.includes('*')||origins.includes(origin?.replace(/\/+$/,'')))cb(null,true);else cb(new Error('Origin not allowed.'))},credentials:true}));app.use(cookieParser());app.use(express.json({limit:'1mb'}));
  const temp=resolve(options.uploadDir||fileURLToPath(new URL('../.uploads',import.meta.url)));mkdirSync(temp,{recursive:true});const upload=multer({dest:temp,limits:{fileSize:100*1024*1024,files:2,fields:10,fieldSize:1024*1024}})
  const auth=authentication(db),users=db.collection('users'),lectures=db.collection('lectures'),courses=db.collection('courses'),applications=db.collection('applications'),enrollments=db.collection('enrollments')
  app.get('/api/health',async(req,res)=>{await db.command({ping:1});res.json({status:'ok',service:'Community Learn Node API',database:'MongoDB',files:'GridFS',ai:'Flask gateway configured'})})
- const authLimit=options.disableRateLimit?(req,res,next)=>next():rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:'draft-8',legacyHeaders:false,message:{error:'Too many sign-in attempts. Try again in 15 minutes.'}})
+ const authLimit=options.disableRateLimit?(req,res,next)=>next():rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:'draft-8',legacyHeaders:false,validate:{xForwardedForHeader:false},message:{error:'Too many sign-in attempts. Try again in 15 minutes.'}})
  app.use('/api/auth',authLimit)
  app.post('/api/auth/signup',async(req,res)=>{const email=text(req.body.email,'Email',254).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail(400,'Enter a valid email.');const password=text(req.body.password,'Password',128);if(password.length<8)fail(400,'Use a password of at least 8 characters.');const user={_id:randomUUID(),email,full_name:text(req.body.full_name,'Name',120),passwordHash:await passwordHash(password),role:'student',teacherStatus:'not-applied',profile:{},createdAt:new Date()};await users.insertOne(user);res.status(201).json(await startSession(db,user,res))})
  app.post('/api/auth/login',async(req,res)=>{const email=text(req.body.email,'Email',254).toLowerCase(),password=text(req.body.password,'Password',128);const user=await users.findOne({email});if(!user||!await verifyPassword(password,user.passwordHash))fail(401,'Email or password is incorrect.');res.json(await startSession(db,user,res))})
