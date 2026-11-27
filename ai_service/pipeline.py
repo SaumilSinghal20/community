@@ -71,7 +71,7 @@ def generate(task, source, validate, *, grounded=True):
             model = 'llama-3.3-70b-versatile'
         providers.append(('groq', 'https://api.groq.com/openai/v1/chat/completions',
                           {'model': model, 'messages': messages,
-                           'response_format': {'type': 'json_object'}, 'max_completion_tokens': 3000}, os.environ['GROQ_API_KEY']))
+                           'response_format': {'type': 'json_object'}, 'max_completion_tokens': 6000}, os.environ['GROQ_API_KEY']))
     if os.getenv('OLLAMA_MODEL') and (not groq_selected or os.getenv('GROQ_LOCAL_FALLBACK', 'true') == 'true'):
 
         providers.append(('ollama', os.getenv('OLLAMA_URL', 'http://127.0.0.1:11434').rstrip('/')+'/api/chat',
@@ -117,9 +117,11 @@ def validate_resources(data):
 def resources(transcript):
     if len(transcript) > 24000:
         raise ValueError('Use a transcript section of up to 24,000 characters. Long-lecture hierarchical generation is not enabled yet.')
-    task = ('Produce lecture notes and 5 multiple-choice questions. Schema: '
-            '{"notes":"markdown text","questions":[{"question":"...","options":["...","...","...","..."],"answer":0}]}. '
-            'Answer is the correct option index (0–3).')
+    task = ('Produce lecture notes and EXACTLY 5 multiple-choice questions. '
+            'You MUST return valid JSON with both "notes" and "questions" fields. '
+            'Schema: {"notes":"markdown text","questions":[{"question":"...","options":["A...","B...","C...","D..."],"answer":0}]}. '
+            'Rules: exactly 5 questions, each with exactly 4 non-empty string options, answer is integer index 0-3. '
+            'Do not omit the questions array. Do not add extra fields.')
     try:
         data, provider = generate(task, transcript, validate_resources)
         return {**data, 'status': 'draft', 'provider': provider, 'review_required': True}
