@@ -23,7 +23,7 @@ def create_app():
             return '', 204
         if request.path.startswith('/internal/') and not os.getenv('AI_SERVICE_TOKEN'):
             return jsonify(error='Internal AI authentication is not configured'), 503
-        if request.path == '/health':
+        if request.path in {'/', '/health'}:
             return None
         secret = os.getenv('AI_SERVICE_TOKEN')
         if secret:
@@ -67,6 +67,10 @@ def create_app():
         if not isinstance(data, dict):
             raise ValueError('A JSON object is required.')
         return data
+
+    @app.get('/')
+    def root():
+        return jsonify(status='ok', service='ai-gateway')
 
     @app.get('/health')
     def health():
